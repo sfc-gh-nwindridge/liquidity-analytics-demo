@@ -1,0 +1,630 @@
+name: liquidity_analytics
+description: >
+  Investment Bank Liquidity Analytics semantic model.
+  Covers regulatory compliance metrics (LCR, NSFR), traditional ratios
+  (Current, Quick, Cash), securities portfolio metrics (WAM, WAL), and
+  stress scenario analysis. All calculations have been independently
+  verified across 5 compute frameworks (PySpark, Scala Spark, Polars,
+  Modin, and Snowpark) producing identical results.
+
+tables:
+  - name: lcr_results
+    description: >
+      Liquidity Coverage Ratio (LCR) results by entity and currency, computed
+      across all 5 frameworks. LCR must be >= 100% per Basel III regulation.
+    base_table:
+      database: LIQUIDITY_DEMO
+      schema: RESULTS
+      table: LCR_FRAMEWORK_RESULTS
+    primary_key:
+      columns: [FRAMEWORK, ENTITY_ID, CURRENCY]
+    dimensions:
+      - name: framework
+        synonyms: [compute_framework, engine, library]
+        description: >
+          Compute framework used: PYSPARK, SCALA_SPARK, POLARS, MODIN, or SNOWPARK.
+          All frameworks produce identical results.
+        expr: FRAMEWORK
+        data_type: TEXT
+        sample_values: [PYSPARK, SCALA_SPARK, POLARS, MODIN, SNOWPARK]
+      - name: entity_id
+        synonyms: [entity, legal_entity, subsidiary, bank]
+        description: Legal entity identifier (ENTITY_01 through ENTITY_05).
+        expr: ENTITY_ID
+        data_type: TEXT
+        sample_values: [ENTITY_01, ENTITY_02, ENTITY_03, ENTITY_04, ENTITY_05]
+      - name: currency
+        synonyms: [ccy, fx, denomination]
+        description: Currency of the liquidity position (USD, EUR, GBP, JPY).
+        expr: CURRENCY
+        data_type: TEXT
+        sample_values: [USD, EUR, GBP, JPY]
+      - name: lcr_compliant
+        synonyms: [compliant, passes_lcr, meets_minimum]
+        description: Whether the entity-currency LCR meets the 100% regulatory minimum.
+        expr: LCR_COMPLIANT
+        data_type: BOOLEAN
+      - name: data_mode
+        synonyms: [source, input_mode]
+        description: Whether calculation used TABLE or FILE data source.
+        expr: DATA_MODE
+        data_type: TEXT
+    facts:
+      - name: total_hqla_usd
+        synonyms: [hqla, high_quality_liquid_assets, liquid_assets, liquidity_buffer]
+        description: >
+          Total High Quality Liquid Assets (HQLA) in USD after applying Basel III
+          haircuts and concentration caps. Includes L1 (cash, central bank reserves,
+          sovereign bonds — no haircut), L2A (15% haircut, max 40% of HQLA), and
+          L2B (50% haircut, max 15% of HQLA).
+        expr: TOTAL_HQLA_USD
+        data_type: FLOAT
+      - name: total_outflows_usd
+        synonyms: [outflows, cash_outflows, gross_outflows]
+        description: >
+          Total projected 30-day cash outflows including retail deposit run-offs,
+          wholesale funding maturities, repo outflows, derivative margin calls,
+          and committed facility drawdowns.
+        expr: TOTAL_OUTFLOWS_USD
+        data_type: FLOAT
+      - name: total_inflows_capped_usd
+        synonyms: [inflows, cash_inflows, capped_inflows]
+        description: >
+          Total projected 30-day cash inflows, capped at 75% of outflows per
+          Basel III rules (conservative to prevent over-reliance on incoming funds).
+        expr: TOTAL_INFLOWS_CAPPED_USD
+        data_type: FLOAT
+      - name: net_cash_outflows_usd
+        synonyms: [nco, net_outflows, stressed_outflows]
+        description: >
+          Net Cash Outflows = Total Outflows - min(Total Inflows, 75% x Outflows).
+          The denominator of the LCR calculation.
+        expr: NET_CASH_OUTFLOWS_USD
+        data_type: FLOAT
+      - name: lcr_ratio
+        synonyms: [lcr, liquidity_coverage_ratio]
+        description: >
+          LCR = HQLA / Net Cash Outflows. Regulatory minimum is 1.00 (100%).
+          Values above 1.0 indicate surplus liquidity. US G-SIBs must maintain LCR >= 100%.
+        expr: LCR_RATIO
+        data_type: FLOAT
+      - name: lcr_pct
+        synonyms: [lcr_percent, lcr_percentage, lcr_rate]
+        description: LCR expressed as a percentage (LCR ratio * 100). Minimum 100%.
+        expr: LCR_PCT
+        data_type: FLOAT
+      - name: execution_seconds
+        synonyms: [runtime, compute_time, elapsed_time]
+        description: Total execution time in seconds for this framework run.
+        expr: EXECUTION_SECONDS
+        data_type: FLOAT
+
+  - name: nsfr_results
+    description: >
+      Net Stable Funding Ratio (NSFR) results. NSFR measures long-term funding
+      stability over a 1-year horizon. Regulatory minimum is 100%.
+    base_table:
+      database: LIQUIDITY_DEMO
+      schema: RESULTS
+      table: NSFR_FRAMEWORK_RESULTS
+    primary_key:
+      columns: [FRAMEWORK, ENTITY_ID, CURRENCY]
+    dimensions:
+      - name: framework
+        synonyms: [compute_framework]
+        description: Compute framework used.
+        expr: FRAMEWORK
+        data_type: TEXT
+      - name: entity_id
+        synonyms: [entity, legal_entity]
+        description: Legal entity identifier.
+        expr: ENTITY_ID
+        data_type: TEXT
+      - name: currency
+        synonyms: [ccy]
+        description: Currency of the position.
+        expr: CURRENCY
+        data_type: TEXT
+      - name: nsfr_compliant
+        synonyms: [compliant, passes_nsfr]
+        description: Whether NSFR meets the 100% regulatory minimum.
+        expr: NSFR_COMPLIANT
+        data_type: BOOLEAN
+    facts:
+      - name: total_asf_usd
+        synonyms: [asf, available_stable_funding, stable_funding]
+        description: >
+          Available Stable Funding (ASF) — equity and long-term funding that is
+          expected to remain for at least 1 year. Tier 1 and AT1 capital = 100% ASF.
+          Stable retail deposits = 90-95% ASF. Wholesale > 1yr = 100% ASF.
+        expr: TOTAL_ASF_USD
+        data_type: FLOAT
+      - name: total_rsf_usd
+        synonyms: [rsf, required_stable_funding, funding_requirement]
+        description: >
+          Required Stable Funding (RSF) — how much stable funding each asset needs.
+          L1 HQLA = 5% RSF. Corporate loans = 50% RSF. Mortgages = 65% RSF.
+        expr: TOTAL_RSF_USD
+        data_type: FLOAT
+      - name: nsfr_ratio
+        synonyms: [nsfr, net_stable_funding_ratio]
+        description: NSFR = ASF / RSF. Regulatory minimum 1.00 (100%).
+        expr: NSFR_RATIO
+        data_type: FLOAT
+      - name: nsfr_pct
+        synonyms: [nsfr_percent]
+        description: NSFR as a percentage. Minimum 100%.
+        expr: NSFR_PCT
+        data_type: FLOAT
+
+  - name: traditional_ratios
+    description: >
+      Traditional accounting liquidity ratios: Current Ratio, Quick Ratio, and
+      Cash Ratio, showing short-term liquidity from a balance sheet perspective.
+    base_table:
+      database: LIQUIDITY_DEMO
+      schema: RESULTS
+      table: TRADITIONAL_RATIOS_FRAMEWORK_RESULTS
+    primary_key:
+      columns: [FRAMEWORK, ENTITY_ID, CURRENCY]
+    dimensions:
+      - name: framework
+        synonyms: [compute_framework]
+        description: Compute framework used.
+        expr: FRAMEWORK
+        data_type: TEXT
+      - name: entity_id
+        synonyms: [entity, legal_entity]
+        description: Legal entity identifier.
+        expr: ENTITY_ID
+        data_type: TEXT
+      - name: currency
+        synonyms: [ccy]
+        description: Currency of the position.
+        expr: CURRENCY
+        data_type: TEXT
+    facts:
+      - name: current_ratio
+        synonyms: [current, cr, working_capital_ratio]
+        description: >
+          Current Assets / Current Liabilities. Values > 1.0 indicate more current
+          assets than liabilities. Measures ability to meet short-term obligations.
+        expr: CURRENT_RATIO
+        data_type: FLOAT
+      - name: quick_ratio
+        synonyms: [quick, acid_test, qr]
+        description: >
+          Quick Assets (Cash + Receivables + Marketable Securities) / Current Liabilities.
+          More conservative than Current Ratio as it excludes less liquid assets.
+        expr: QUICK_RATIO
+        data_type: FLOAT
+      - name: cash_ratio
+        synonyms: [cash, most_conservative_ratio]
+        description: >
+          (Cash + Cash Equivalents) / Current Liabilities. The most conservative
+          liquidity ratio — only counts immediately available cash.
+        expr: CASH_RATIO
+        data_type: FLOAT
+
+  - name: wam_wal_results
+    description: >
+      Weighted Average Maturity (WAM) and Weighted Average Life (WAL) of the
+      securities portfolio, broken down by HQLA level and entity.
+    base_table:
+      database: LIQUIDITY_DEMO
+      schema: RESULTS
+      table: WAM_WAL_FRAMEWORK_RESULTS
+    primary_key:
+      columns: [FRAMEWORK, ENTITY_ID, CURRENCY, HQLA_LEVEL]
+    dimensions:
+      - name: framework
+        synonyms: [compute_framework]
+        description: Compute framework used.
+        expr: FRAMEWORK
+        data_type: TEXT
+      - name: entity_id
+        synonyms: [entity, legal_entity]
+        description: Legal entity identifier.
+        expr: ENTITY_ID
+        data_type: TEXT
+      - name: currency
+        synonyms: [ccy]
+        description: Currency of the securities.
+        expr: CURRENCY
+        data_type: TEXT
+      - name: hqla_level
+        synonyms: [level, tier, hqla_tier, quality]
+        description: HQLA classification level (L1, L2A, or L2B).
+        expr: HQLA_LEVEL
+        data_type: TEXT
+        sample_values: [L1, L2A, L2B]
+    facts:
+      - name: wam_years
+        synonyms: [wam, weighted_average_maturity, average_maturity]
+        description: >
+          Weighted Average Maturity in years — average time until interest rate resets,
+          weighted by market value. Lower WAM = shorter duration, less interest rate risk.
+        expr: WAM_YEARS
+        data_type: FLOAT
+      - name: wal_years
+        synonyms: [wal, weighted_average_life, average_life]
+        description: >
+          Weighted Average Life in years — average time until principal is repaid,
+          accounting for prepayments (CPR for RMBS, call options for callable bonds).
+          Lower WAL = faster principal return.
+        expr: WAL_YEARS
+        data_type: FLOAT
+      - name: total_market_value_usd
+        synonyms: [portfolio_value, securities_value, market_value]
+        description: Total market value of securities in USD for this HQLA level.
+        expr: TOTAL_MARKET_VALUE_USD
+        data_type: FLOAT
+
+  - name: scenario_results
+    description: >
+      LCR calculation results under different stress scenarios.
+      BAU is the production baseline. Scenarios use Zero-Copy Clones with
+      parameter overrides applied (e.g., retail deposit runoff 5x for Basel Stress).
+    base_table:
+      database: LIQUIDITY_DEMO
+      schema: SCENARIOS
+      table: SCENARIO_LCR_RESULTS
+    primary_key:
+      columns: [SCENARIO_ID, FRAMEWORK, ENTITY_ID, CURRENCY]
+    dimensions:
+      - name: scenario_id
+        synonyms: [scenario, stress_test, what_if, stress_scenario]
+        description: >
+          Scenario identifier. BAU = production baseline. BASEL_STRESS = regulatory
+          stress (retail 5x, wholesale 2.5x). RATE_SHOCK_300BP = interest rate shock.
+          COMBINED_STRESS = worst case (bank run + rate shock simultaneously).
+        expr: SCENARIO_ID
+        data_type: TEXT
+        sample_values: [BAU, BASEL_STRESS, RATE_SHOCK_300BP, COMBINED_STRESS]
+      - name: framework
+        synonyms: [compute_framework]
+        description: Compute framework used.
+        expr: FRAMEWORK
+        data_type: TEXT
+      - name: entity_id
+        synonyms: [entity, legal_entity]
+        description: Legal entity identifier.
+        expr: ENTITY_ID
+        data_type: TEXT
+      - name: currency
+        synonyms: [ccy]
+        description: Currency of the position.
+        expr: CURRENCY
+        data_type: TEXT
+      - name: lcr_compliant
+        synonyms: [compliant, passes]
+        description: Whether LCR >= 100% under this scenario.
+        expr: LCR_COMPLIANT
+        data_type: BOOLEAN
+    facts:
+      - name: total_hqla_usd
+        synonyms: [hqla, liquid_assets]
+        description: HQLA in USD under this scenario.
+        expr: TOTAL_HQLA_USD
+        data_type: FLOAT
+      - name: total_outflows_usd
+        synonyms: [outflows, stressed_outflows]
+        description: Projected 30-day cash outflows under this scenario.
+        expr: TOTAL_OUTFLOWS_USD
+        data_type: FLOAT
+      - name: net_cash_outflows_usd
+        synonyms: [nco, net_outflows]
+        description: Net Cash Outflows under this scenario.
+        expr: NET_CASH_OUTFLOWS_USD
+        data_type: FLOAT
+      - name: lcr_ratio
+        synonyms: [lcr, lcr_ratio_value]
+        description: LCR ratio under this scenario.
+        expr: LCR_RATIO
+        data_type: FLOAT
+      - name: lcr_pct
+        synonyms: [lcr_percent, stressed_lcr]
+        description: LCR as a percentage under this scenario. Min 100%.
+        expr: LCR_PCT
+        data_type: FLOAT
+
+  - name: outflows_by_category
+    description: >
+      30-day projected cash outflows broken down by outflow category (e.g. retail,
+      wholesale, repo, derivatives, facilities). Used to understand drivers of LCR
+      denominator (Net Cash Outflows).
+    base_table:
+      database: LIQUIDITY_DEMO
+      schema: GOLD
+      table: OUTFLOWS_BY_CATEGORY
+    primary_key:
+      columns: [ENTITY_ID, CURRENCY, OUTFLOW_CATEGORY, MATURITY_BUCKET]
+    dimensions:
+      - name: entity_id
+        synonyms: [entity, legal_entity]
+        description: Legal entity identifier.
+        expr: ENTITY_ID
+        data_type: TEXT
+      - name: currency
+        synonyms: [ccy]
+        description: Currency of the outflow.
+        expr: CURRENCY
+        data_type: TEXT
+      - name: outflow_category
+        synonyms: [category, outflow_type, flow_type, outflow_driver]
+        description: >
+          Type of cash outflow. Categories: RETAIL_STABLE, RETAIL_UNSTABLE,
+          WHOLESALE_OPERATIONAL, WHOLESALE_NON_OP_BANK, WHOLESALE_NON_OP_CORPORATE,
+          REPO_SECURED_L1, REPO_SECURED_L2A, REPO_SECURED_L2B, REPO_NON_HQLA,
+          FACILITY_DRAWDOWN_BANK, FACILITY_DRAWDOWN_CORPORATE, DERIVATIVE_OUTFLOWS,
+          SME_OPERATIONAL, SME_NON_OPERATIONAL.
+        expr: OUTFLOW_CATEGORY
+        data_type: TEXT
+        sample_values: [WHOLESALE_NON_OP_BANK, WHOLESALE_NON_OP_CORPORATE, REPO_NON_HQLA, RETAIL_STABLE, DERIVATIVE_OUTFLOWS]
+      - name: maturity_bucket
+        synonyms: [bucket, tenor, maturity]
+        description: Maturity bucket (e.g. 0-30D, 30-90D).
+        expr: MATURITY_BUCKET
+        data_type: TEXT
+    facts:
+      - name: gross_amount_usd
+        synonyms: [gross_exposure, face_value]
+        description: Gross notional exposure before run-off rates applied.
+        expr: GROSS_AMOUNT_USD
+        data_type: FLOAT
+      - name: outflow_30d_usd
+        synonyms: [stressed_outflow, outflow_amount, thirty_day_outflow]
+        description: Projected 30-day cash outflow after applying Basel III run-off rates.
+        expr: OUTFLOW_30D_USD
+        data_type: FLOAT
+      - name: avg_runoff_rate
+        synonyms: [runoff_rate, run_off_rate, outflow_rate]
+        description: Average Basel III run-off rate applied to this category.
+        expr: AVG_RUNOFF_RATE
+        data_type: FLOAT
+
+  - name: hqla_by_level
+    description: >
+      HQLA portfolio breakdown by entity, currency and quality level (L1, L2A, L2B).
+      Shows the composition of the liquidity buffer after Basel III haircuts and caps.
+    base_table:
+      database: LIQUIDITY_DEMO
+      schema: GOLD
+      table: HQLA_BY_LEVEL
+    primary_key:
+      columns: [ENTITY_ID, CURRENCY, HQLA_LEVEL, HQLA_SOURCE]
+    dimensions:
+      - name: entity_id
+        synonyms: [entity, legal_entity]
+        description: Legal entity identifier.
+        expr: ENTITY_ID
+        data_type: TEXT
+      - name: currency
+        synonyms: [ccy]
+        description: Currency of the HQLA position.
+        expr: CURRENCY
+        data_type: TEXT
+      - name: hqla_level
+        synonyms: [level, tier, quality]
+        description: >
+          HQLA quality tier: L1 (no haircut — cash, central bank reserves, sovereign bonds),
+          L2A (15% haircut — agency bonds, covered bonds, IG corporate),
+          L2B (50% haircut — equities, RMBS, lower-rated corporate bonds).
+        expr: HQLA_LEVEL
+        data_type: TEXT
+        sample_values: [L1, L2A, L2B]
+      - name: hqla_source
+        synonyms: [asset_type, instrument_type, source]
+        description: Source or instrument type contributing to HQLA.
+        expr: HQLA_SOURCE
+        data_type: TEXT
+    facts:
+      - name: market_value_usd
+        synonyms: [face_value, market_value, pre_haircut_value]
+        description: Market value before applying haircuts.
+        expr: MARKET_VALUE_USD
+        data_type: FLOAT
+      - name: hqla_usd_capped
+        synonyms: [hqla_value, adjusted_hqla, post_haircut_value, eligible_hqla]
+        description: HQLA value after applying haircuts and concentration caps.
+        expr: HQLA_USD_CAPPED
+        data_type: FLOAT
+
+metrics:
+  - name: group_lcr_pct
+    synonyms: [consolidated_lcr, group_liquidity_coverage, lcr, lcr_ratio_group]
+    description: >
+      Consolidated group LCR = Total HQLA / Total Net Cash Outflows × 100.
+      The primary regulatory metric. Must be >= 100% at all times.
+      Current BAU value: ~189%.
+    expr: SUM(lcr_results.TOTAL_HQLA_USD) / NULLIF(SUM(lcr_results.NET_CASH_OUTFLOWS_USD), 0) * 100
+    data_type: FLOAT
+
+  - name: group_nsfr_pct
+    synonyms: [consolidated_nsfr, nsfr, net_stable_funding]
+    description: >
+      Consolidated group NSFR = Total ASF / Total RSF × 100.
+      Measures long-term funding stability. Must be >= 100%.
+      Current BAU value: ~160%.
+    expr: SUM(nsfr_results.TOTAL_ASF_USD) / NULLIF(SUM(nsfr_results.TOTAL_RSF_USD), 0) * 100
+    data_type: FLOAT
+
+  - name: total_hqla_bn
+    synonyms: [total_liquid_assets, hqla_total, liquidity_buffer]
+    description: Total HQLA across all entities in USD billions.
+    expr: SUM(lcr_results.TOTAL_HQLA_USD) / 1000000000
+    data_type: FLOAT
+
+  - name: total_nco_bn
+    synonyms: [net_cash_outflows_total, stressed_net_outflows]
+    description: Total Net Cash Outflows in USD billions.
+    expr: SUM(lcr_results.NET_CASH_OUTFLOWS_USD) / 1000000000
+    data_type: FLOAT
+
+  - name: entities_non_compliant
+    synonyms: [failing_entities, breaching_entities, non_compliant_count]
+    description: Number of entity-currency combinations with LCR < 100%.
+    expr: COUNT_IF(lcr_results.LCR_COMPLIANT = FALSE)
+    data_type: NUMBER
+
+verified_queries:
+  - name: current_group_lcr
+    question: What is the current group LCR?
+    sql: >
+      SELECT
+        ROUND(SUM(total_hqla_usd) / NULLIF(SUM(net_cash_outflows_usd), 0) * 100, 1) AS group_lcr_pct,
+        ROUND(SUM(total_hqla_usd) / 1e9, 1)          AS hqla_bn,
+        ROUND(SUM(net_cash_outflows_usd) / 1e9, 1)    AS nco_bn,
+        IFF(SUM(total_hqla_usd) / NULLIF(SUM(net_cash_outflows_usd), 0) >= 1.0,
+            'COMPLIANT', 'NON-COMPLIANT')              AS regulatory_status
+      FROM LIQUIDITY_DEMO.RESULTS.LCR_FRAMEWORK_RESULTS
+      WHERE framework = 'SNOWPARK'
+        AND net_cash_outflows_usd > 0
+
+  - name: current_nsfr
+    question: What is the current NSFR?
+    sql: >
+      SELECT
+        ROUND(SUM(total_asf_usd) / NULLIF(SUM(total_rsf_usd), 0) * 100, 1) AS group_nsfr_pct,
+        ROUND(SUM(total_asf_usd) / 1e9, 1) AS asf_bn,
+        ROUND(SUM(total_rsf_usd) / 1e9, 1) AS rsf_bn,
+        IFF(SUM(total_asf_usd) / NULLIF(SUM(total_rsf_usd), 0) >= 1.0,
+            'COMPLIANT', 'NON-COMPLIANT') AS regulatory_status
+      FROM LIQUIDITY_DEMO.RESULTS.NSFR_FRAMEWORK_RESULTS
+      WHERE framework = 'SNOWPARK'
+
+  - name: lowest_lcr_entity
+    question: Which entity has the lowest LCR?
+    sql: >
+      SELECT entity_id, currency,
+             ROUND(lcr_pct, 1) AS lcr_pct,
+             lcr_compliant
+      FROM LIQUIDITY_DEMO.RESULTS.LCR_FRAMEWORK_RESULTS
+      WHERE framework = 'SNOWPARK'
+        AND net_cash_outflows_usd > 0
+      ORDER BY lcr_pct ASC
+      LIMIT 5
+
+  - name: basel_stress_impact
+    question: Show me the impact of the Basel Stress scenario on LCR
+    sql: >
+      SELECT
+        bau.entity_id,
+        bau.currency,
+        ROUND(bau.lcr_pct, 1)                        AS bau_lcr_pct,
+        ROUND(stress.lcr_pct, 1)                     AS stress_lcr_pct,
+        ROUND(stress.lcr_pct - bau.lcr_pct, 1)       AS lcr_change_pp,
+        stress.lcr_compliant                          AS still_compliant
+      FROM LIQUIDITY_DEMO.SCENARIOS.SCENARIO_LCR_RESULTS bau
+      JOIN LIQUIDITY_DEMO.SCENARIOS.SCENARIO_LCR_RESULTS stress
+        ON bau.entity_id = stress.entity_id AND bau.currency = stress.currency
+      WHERE bau.scenario_id = 'BAU'
+        AND stress.scenario_id = 'BASEL_STRESS'
+      ORDER BY lcr_change_pp ASC
+
+  - name: scenario_comparison
+    question: Compare LCR across all scenarios
+    sql: >
+      SELECT
+        scenario_id,
+        ROUND(SUM(total_hqla_usd) / NULLIF(SUM(net_cash_outflows_usd), 0) * 100, 1) AS group_lcr_pct,
+        ROUND(SUM(total_hqla_usd) / 1e9, 1) AS hqla_bn,
+        ROUND(SUM(net_cash_outflows_usd) / 1e9, 1) AS nco_bn,
+        IFF(SUM(total_hqla_usd) / NULLIF(SUM(net_cash_outflows_usd), 0) >= 1.0,
+            'COMPLIANT', 'NON-COMPLIANT') AS status
+      FROM LIQUIDITY_DEMO.SCENARIOS.SCENARIO_LCR_RESULTS
+      GROUP BY 1
+      ORDER BY group_lcr_pct DESC
+
+  - name: framework_comparison
+    question: How do all 5 frameworks compare on LCR results?
+    sql: >
+      SELECT
+        framework,
+        ROUND(SUM(total_hqla_usd) / 1e9, 1)          AS hqla_bn,
+        ROUND(SUM(net_cash_outflows_usd) / 1e9, 1)    AS nco_bn,
+        ROUND(SUM(total_hqla_usd) / NULLIF(SUM(net_cash_outflows_usd), 0) * 100, 1) AS group_lcr_pct,
+        ROUND(MAX(execution_seconds), 1)               AS execution_secs
+      FROM LIQUIDITY_DEMO.RESULTS.LCR_FRAMEWORK_RESULTS
+      GROUP BY 1
+      ORDER BY group_lcr_pct DESC
+
+  - name: hqla_composition
+    question: What is our HQLA composition by level?
+    sql: >
+      SELECT
+        hqla_level,
+        ROUND(SUM(hqla_usd_capped) / 1e9, 1)         AS adjusted_value_bn,
+        ROUND(SUM(market_value_usd) / 1e9, 1)         AS face_value_bn,
+        ROUND(SUM(hqla_usd_capped) / (SELECT SUM(hqla_usd_capped)
+              FROM LIQUIDITY_DEMO.GOLD.HQLA_BY_LEVEL) * 100, 1) AS pct_of_total
+      FROM LIQUIDITY_DEMO.GOLD.HQLA_BY_LEVEL
+      GROUP BY 1
+      ORDER BY 1
+
+  - name: top_outflow_categories
+    question: What are the top 5 outflow categories?
+    sql: >
+      SELECT
+        outflow_category,
+        ROUND(SUM(outflow_30d_usd) / 1e9, 2) AS outflow_30d_bn,
+        ROUND(SUM(gross_amount_usd) / 1e9, 2) AS gross_exposure_bn
+      FROM LIQUIDITY_DEMO.GOLD.OUTFLOWS_BY_CATEGORY
+      GROUP BY 1
+      ORDER BY outflow_30d_bn DESC
+      LIMIT 5
+
+  - name: wam_wal_portfolio
+    question: What is the WAM and WAL of the securities portfolio?
+    sql: >
+      SELECT
+        hqla_level,
+        ROUND(AVG(wam_years), 1)                      AS avg_wam_years,
+        ROUND(AVG(wal_years), 1)                      AS avg_wal_years,
+        ROUND(SUM(total_market_value_usd) / 1e9, 1)  AS portfolio_value_bn
+      FROM LIQUIDITY_DEMO.RESULTS.WAM_WAL_FRAMEWORK_RESULTS
+      WHERE framework = 'SNOWPARK'
+      GROUP BY 1
+      ORDER BY 1
+
+  - name: regulatory_compliance_summary
+    question: Are we compliant with both LCR and NSFR?
+    sql: >
+      SELECT
+        'LCR' AS metric,
+        ROUND(SUM(l.total_hqla_usd) / NULLIF(SUM(l.net_cash_outflows_usd), 0) * 100, 1) AS ratio_pct,
+        100 AS minimum_required,
+        IFF(SUM(l.total_hqla_usd) / NULLIF(SUM(l.net_cash_outflows_usd), 0) >= 1.0,
+            'COMPLIANT ✓', 'NON-COMPLIANT ✗') AS status
+      FROM LIQUIDITY_DEMO.RESULTS.LCR_FRAMEWORK_RESULTS l
+      WHERE l.framework = 'SNOWPARK' AND l.net_cash_outflows_usd > 0
+      UNION ALL
+      SELECT
+        'NSFR',
+        ROUND(SUM(n.total_asf_usd) / NULLIF(SUM(n.total_rsf_usd), 0) * 100, 1),
+        100,
+        IFF(SUM(n.total_asf_usd) / NULLIF(SUM(n.total_rsf_usd), 0) >= 1.0,
+            'COMPLIANT ✓', 'NON-COMPLIANT ✗')
+      FROM LIQUIDITY_DEMO.RESULTS.NSFR_FRAMEWORK_RESULTS n
+      WHERE n.framework = 'SNOWPARK'
+
+custom_instructions: >
+  This semantic model covers investment bank liquidity analytics for a large bank
+  with a ~$500B representative balance sheet.
+
+  Key regulatory metrics:
+  - LCR (Basel III): HQLA / Net Cash Outflows >= 100%. Current: ~189% (compliant)
+  - NSFR (Basel III): ASF / RSF >= 100%. Current: ~160% (compliant)
+
+  Currency context: All USD amounts are in absolute dollars. Divide by 1e9 for
+  billions (e.g., total_hqla_usd / 1e9 = $161.3B).
+
+  Scenario context: BAU is the production baseline. Scenarios apply stress
+  multipliers to outflows and HQLA haircuts. COMBINED_STRESS is the worst case.
+
+  Framework context: All 5 frameworks (PYSPARK, SCALA_SPARK, POLARS, MODIN,
+  SNOWPARK) produce identical LCR/NSFR results. Use SNOWPARK as the default
+  unless the user asks for framework comparison.
+
+  HQLA levels: L1 (no haircut, most liquid), L2A (15% haircut), L2B (50% haircut).
+  L2 concentration limits: L2A+L2B <= 40% of total HQLA; L2B <= 15%.
