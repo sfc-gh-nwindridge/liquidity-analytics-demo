@@ -60,6 +60,19 @@ Intelligence:
 
 ---
 
+## Documentation
+
+| Document | Description |
+|----------|-------------|
+| [docs/setup_guide.md](docs/setup_guide.md) | **Full setup guide** — reproduce the demo end-to-end from scratch (~45 min) |
+| [docs/architecture.md](docs/architecture.md) | Medallion architecture, object inventory, data flow timings |
+| [docs/calculations.md](docs/calculations.md) | Basel III LCR/NSFR/Ratios/WAM/WAL formula reference |
+| [docs/scenario_guide.md](docs/scenario_guide.md) | Zero-Copy Clone scenario design, pre-built scenarios, add-your-own |
+| [docs/devops_playbook.md](docs/devops_playbook.md) | Branching, CI/CD, environments, PR checklist, rollback |
+| [docs/git_integration_setup.md](docs/git_integration_setup.md) | Snowflake native Git Integration (repo object, auto-sync) |
+
+---
+
 ## Quick Start
 
 ### Prerequisites
