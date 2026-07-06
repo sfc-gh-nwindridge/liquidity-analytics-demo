@@ -1,0 +1,9 @@
+collateral_type,counterparty_type,historical_rollover_rate,stress_rollover_rate
+L1_HQLA,BANK,0.85,0.5
+L1_HQLA,CORPORATE,0.7,0.4
+L2A_HQLA,BANK,0.75,0.35
+L2A_HQLA,CORPORATE,0.6,0.25
+L2B_HQLA,BANK,0.6,0.2
+L2B_HQLA,CORPORATE,0.45,0.1
+NON_HQLA,BANK,0.5,0.1
+NON_HQLA,CORPORATE,0.3,0.05

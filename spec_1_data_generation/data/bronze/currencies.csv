@@ -1,0 +1,9 @@
+currency_code,is_significant_currency,fx_rate_to_usd
+USD,True,1.0
+EUR,True,1.085
+GBP,True,1.267
+JPY,False,0.00645
+CHF,True,1.123
+AUD,False,0.662
+CAD,False,0.741
+SGD,False,0.748

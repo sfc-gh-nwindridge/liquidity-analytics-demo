@@ -1,0 +1,6 @@
+entity_id,name,jurisdiction,regulator,consolidation_group
+ENTITY_01,Global_Bank_PLC,GB,PRA,GROUP
+ENTITY_02,Global_Bank_NA_LLC,US,FED,GROUP
+ENTITY_03,Global_Bank_EU_SA,FR,ECB,GROUP
+ENTITY_04,Global_Bank_APAC_Ltd,HK,HKMA,GROUP
+ENTITY_05,Global_Securities_Ltd,GB,FCA,GROUP
